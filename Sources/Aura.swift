@@ -35,9 +35,18 @@ struct Home: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    #if AURA_LINK_TEST
+                    Text("Aura Link").font(.largeTitle.bold())
+                    Text("Developer Mode connection test").foregroundStyle(.orange)
+                    #else
                     Text("Aura Dot").font(.largeTitle.bold())
+                    #endif
                     VStack(alignment: .leading, spacing: 10) {
+                        #if AURA_LINK_TEST
+                        Label("Hey Meta, open Aura Link", systemImage: "eyeglasses").font(.headline)
+                        #else
                         Label("Hey Meta, open Aura Dot", systemImage: "eyeglasses").font(.headline)
+                        #endif
                         Text(glasses.ready ? meta.state : glasses.status).font(.footnote).foregroundStyle(.secondary)
                         if !meta.lastResult.isEmpty { Text(meta.lastResult).font(.footnote) }
                         if glasses.ready {

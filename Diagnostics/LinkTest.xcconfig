@@ -1,0 +1,6 @@
+// Pass this file via xcodebuild -xcconfig to opt into the separate test app.
+PRODUCT_NAME = AuraLink
+PRODUCT_BUNDLE_IDENTIFIER = $(AURA_TEST_BUNDLE_ID)
+INFOPLIST_FILE = Diagnostics/Dev.plist
+CODE_SIGN_ENTITLEMENTS = Diagnostics/Dev.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) AURA_LINK_TEST

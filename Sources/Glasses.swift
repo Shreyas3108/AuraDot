@@ -22,28 +22,40 @@ final class Glasses: ObservableObject {
         configured = true
         let sdk = Wearables.shared
         ready = sdk.registrationState == .registered
+        #if AURA_LINK_TEST
+        print("AURA_TEST setup \(sdk.registrationState.rawValue)")
+        #endif
     }
 
     func monitor() async {
         guard configured else { return }
         for await state in Wearables.shared.registrationStateStream() {
             ready = state == .registered
+            #if AURA_LINK_TEST
+            print("AURA_TEST registration \(state.rawValue)")
+            #endif
             if !ready && active { stop("Registration ended.") }
             status = ready ? "Registered. Start preview when ready." : "Registration: \(state)"
         }
     }
     func register() async {
         guard configured else { return }
+        #if AURA_LINK_TEST
+        print("AURA_TEST registration requested")
+        #endif
         do { try await Wearables.shared.startRegistration() }
         catch {
+            #if AURA_LINK_TEST
+            print("AURA_TEST error \(error.rawValue)")
+            #endif
             switch error {
             case .alreadyRegistered:
                 ready = Wearables.shared.registrationState == .registered
                 status = "Already registered with Meta AI."
             case .unauthorized:
-                status = "Meta did not authorize this app. Check the accepted Beta account and turn off Developer Mode in Meta AI."
+                status = "Meta did not authorize this app. Check your account and the Developer Mode setting in Meta AI."
             case .configurationInvalid:
-                status = "Check the registered iOS app and Universal Link."
+                status = "Check the registered iOS app and callback settings."
             case .metaAINotInstalled:
                 status = "Install or update Meta AI on this iPhone."
             case .networkUnavailable:
@@ -54,11 +66,19 @@ final class Glasses: ObservableObject {
         }
     }
     func callback(_ url: URL) async {
-        guard configured, url.scheme == "https",
+        guard configured,
               let config = Bundle.main.infoDictionary?["MWDAT"] as? [String: Any],
               let link = config["AppLinkURLScheme"] as? String, let expected = URL(string: link),
-              url.host == expected.host, url.port == expected.port,
-              url.path == expected.path || url.path.hasPrefix(expected.path + "/") else { return }
+              url.scheme == expected.scheme else { return }
+        if expected.scheme == "https" {
+            guard url.host == expected.host, url.port == expected.port,
+                  url.path == expected.path || url.path.hasPrefix(expected.path + "/") else { return }
+        } else {
+            guard config["MetaAppID"] as? String == "0", expected.scheme == "auraraylocal" else { return }
+        }
+        #if AURA_LINK_TEST
+        print("AURA_TEST callback received")
+        #endif
         do { _ = try await Wearables.shared.handleUrl(url) }
         catch { status = "Meta AI could not complete the connection (\(error.rawValue)). Check the Beta account in Meta AI." }
     }

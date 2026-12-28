@@ -50,3 +50,17 @@ The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live
 ## License
 
 [MIT](LICENSE) applies to the project code. The [Meta SDK](https://github.com/meta/meta-wearables-dat-ios) is resolved separately under its own terms. Independent project, unaffiliated with the app and device providers.
+
+## Troubleshooting Meta registration
+
+The separate **Aura Link** diagnostic target configuration uses a custom callback and Meta app ID zero. It can test the glasses connection independently of the HTTPS Beta callback. Keep your usual Aura Dot build installed. Choose a separate bundle identifier under your developer team.
+
+```sh
+xcodebuild -project Aura.xcodeproj -scheme Aura -configuration Debug \
+  -destination 'generic/platform=iOS' -xcconfig Diagnostics/LinkTest.xcconfig \
+  AURA_TEST_BUNDLE_ID=org.example.AuraDot.LinkTest build
+```
+
+Install the resulting AuraLink.app with Xcode. Use [Meta's account verification instructions](https://wearables.developer.meta.com/docs/develop/verification/) to designate the personal test account, then enable Developer Mode inside Meta AI. Meta allows only one Developer Mode app registration at a time. Connecting another can replace an existing developer connection.
+
+Tap **Connect with Meta AI** in Aura Link. Its diagnostic console prints registration state codes and whether a callback arrived. If this works while the Beta fails, recheck the Beta account, associated domain, callback and saved project credentials. If both fail inside Meta AI, check [device compatibility](https://wearables.developer.meta.com/docs/develop/dat/version-dependencies/), the glasses connection and the Meta AI account. Return to the Beta by turning off Meta AI Developer Mode and connecting in Aura Dot.

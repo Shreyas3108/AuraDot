@@ -8,3 +8,4 @@ CODEX_HANDOFF.md
 *.mobileprovision
 *.p12
 *.ipa
+.diagnostic/
