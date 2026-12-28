@@ -13,7 +13,7 @@ Start with an awake, unlocked iPhone. Voice launch is experimental. An iOS promp
 ## Setup
 
 1. Create shortcuts on iPhone and test them individually. For **Call Dot**, choose ChatGPT’s Dot action, your personal Dot and Call mode. For **Open Claude Duet**, **Open Gemini Live** and **Open Muse**, use a voice action if available. Open App is a fallback that launches the app only. Shortcut names are editable under **Routes**.
-2. Open Aura.xcodeproj in Xcode 26.4 or newer. Allow Swift Package Manager to resolve the pinned Meta SDK. Target a physical iPhone with iOS 17.2 or later. Use a developer team with access to Associated Domains and enable iOS Developer Mode for local installation.
+2. Open Aura.xcodeproj in Xcode 26.4 or newer. Allow Swift Package Manager to resolve the pinned Meta SDK. Target a physical iPhone with iOS 17.2 or later. Use a developer team with access to Associated Domains and Hotspot Configuration and enable iOS Developer Mode for local installation.
 3. Copy Local.example.xcconfig to Local.xcconfig. Use your unique bundle ID, Apple Team ID and HTTPS domain without the scheme. Never commit local settings or share a signed build containing your configuration.
 4. Host an [Apple association file](https://developer.apple.com/documentation/xcode/supporting-associated-domains) at https://YOUR-DOMAIN/.well-known/apple-app-site-association without redirects. Replace the placeholders in this example.
 

@@ -17,7 +17,6 @@ final class Glasses: ObservableObject {
     private var lastFrame = Date.distantPast
 
     init() {
-        guard !configured else { return }
         do { try Wearables.configure() }
         catch { status = "Meta SDK setup failed. Check the bundle and developer settings."; return }
         configured = true
@@ -36,7 +35,23 @@ final class Glasses: ObservableObject {
     func register() async {
         guard configured else { return }
         do { try await Wearables.shared.startRegistration() }
-        catch { status = "Registration failed. Check your Beta invitation and turn off Meta AI Developer Mode. \(error)" }
+        catch {
+            switch error {
+            case .alreadyRegistered:
+                ready = Wearables.shared.registrationState == .registered
+                status = "Already registered with Meta AI."
+            case .unauthorized:
+                status = "Meta did not authorize this app. Check the accepted Beta account and turn off Developer Mode in Meta AI."
+            case .configurationInvalid:
+                status = "Check the registered iOS app and Universal Link."
+            case .metaAINotInstalled:
+                status = "Install or update Meta AI on this iPhone."
+            case .networkUnavailable:
+                status = "Connect your iPhone to the internet and retry."
+            default:
+                status = "Registration failed (\(error.rawValue)). Open Meta AI, verify the glasses connection and try again."
+            }
+        }
     }
     func callback(_ url: URL) async {
         guard configured, url.scheme == "https",
@@ -45,7 +60,7 @@ final class Glasses: ObservableObject {
               url.host == expected.host, url.port == expected.port,
               url.path == expected.path || url.path.hasPrefix(expected.path + "/") else { return }
         do { _ = try await Wearables.shared.handleUrl(url) }
-        catch { status = "Meta AI callback failed. \(error)" }
+        catch { status = "Meta AI could not complete the connection (\(error.rawValue)). Check the Beta account in Meta AI." }
     }
     func start() async {
         guard ready, !active else { return }

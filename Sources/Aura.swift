@@ -158,7 +158,7 @@ struct SettingsView: View {
                 Section("In Apple Shortcuts") {
                     Text("Use the exact name of your shortcut with ChatGPT’s Dot action in Call mode. For each other name, create a shortcut with Open App and select the matching app. Substitute a voice action if available.")
                     Link("Open Shortcuts", destination: URL(string: "shortcuts://")!)
-                    Text("For glasses launch, register the name Aura Dot on a Meta Beta release channel. Enable Launch with Hey Meta. Voice launch uses your Dot shortcut.")
+                    Text("For glasses launch, register the name Aura Dot on a Meta Beta release channel. Enable Launch with Hey Meta. Turn on Ask for a destination to choose by voice.")
                 }
             }.navigationTitle("Routes")
             .toolbar {

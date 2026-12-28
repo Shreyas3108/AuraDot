@@ -1,4 +1,6 @@
 PRODUCT_BUNDLE_IDENTIFIER = org.example.AuraDot
 AURA_DOMAIN = example.org
 AURA_DOT_SHORTCUT = Call Dot
+AURA_DUET_SHORTCUT = Open Claude Duet
+AURA_GEMINI_SHORTCUT = Open Gemini Live
 #include? "Local.xcconfig"

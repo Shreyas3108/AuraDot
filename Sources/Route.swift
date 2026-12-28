@@ -3,7 +3,19 @@ import Foundation
 enum Route: String, CaseIterable, Identifiable {
     case dot = "Dot", duet = "Claude Duet", muse = "Muse", gemini = "Gemini Live"
     var id: String { rawValue }
-    var defaultName: String { self == .dot ? (Bundle.main.object(forInfoDictionaryKey: "AuraDotShortcut") as? String ?? "Call Dot") : "Open " + rawValue }
+    var defaultName: String {
+        let key: String
+        switch self {
+        case .dot: key = "AuraDotShortcut"
+        case .duet: key = "AuraDuetShortcut"
+        case .gemini: key = "AuraGeminiShortcut"
+        case .muse: return "Open Muse"
+        }
+        if let name = Bundle.main.object(forInfoDictionaryKey: key) as? String, !name.isEmpty {
+            return name
+        }
+        return self == .dot ? "Call Dot" : "Open " + rawValue
+    }
     var shortcut: String {
         get { UserDefaults.standard.string(forKey: "route." + rawValue) ?? defaultName }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: "route." + rawValue) }
