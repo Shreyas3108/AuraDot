@@ -1,0 +1,4 @@
+PRODUCT_BUNDLE_IDENTIFIER = org.example.AuraDot
+AURA_DOMAIN = example.org
+AURA_DOT_SHORTCUT = Call Dot
+#include? "Local.xcconfig"

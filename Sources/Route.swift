@@ -1,0 +1,60 @@
+import Foundation
+
+enum Route: String, CaseIterable, Identifiable {
+    case dot = "Dot", duet = "Claude Duet", muse = "Muse", gemini = "Gemini Live"
+    var id: String { rawValue }
+    var defaultName: String { self == .dot ? (Bundle.main.object(forInfoDictionaryKey: "AuraDotShortcut") as? String ?? "Call Dot") : "Open " + rawValue }
+    var shortcut: String {
+        get { UserDefaults.standard.string(forKey: "route." + rawValue) ?? defaultName }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: "route." + rawValue) }
+    }
+    static func url(_ name: String) -> URL? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "shortcuts"
+        parts.host = "run-shortcut"
+        parts.queryItems = [URLQueryItem(name: "name", value: clean)]
+        return parts.url
+    }
+    static func heard(_ text: String) -> Route? {
+        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
+        let aliases: [String: Route] = ["dot":.dot,"dots":.dot,"duet":.duet,"claude":.duet,"muse":.muse,"gemini":.gemini]
+        let matches = Set(words.compactMap { aliases[$0] })
+        return matches.count == 1 ? matches.first : nil
+    }
+}
+
+// Use monotonic time. A scene transition or a late acknowledgement must never
+// replay a call. DAT 1.2 supplies no invocation ID, so coalesce short bursts.
+struct LaunchGate {
+    private var pending: ContinuousClock.Instant?
+    private var lastRequest: ContinuousClock.Instant?
+    private var acknowledged = false
+
+    mutating func receive(at time: ContinuousClock.Instant) -> Bool {
+        if let lastRequest, time - lastRequest < .seconds(3) { return false }
+        if let pending, time - pending < .seconds(12) { return false }
+        pending = time
+        lastRequest = time
+        acknowledged = false
+        return true
+    }
+
+    mutating func finishAcknowledgement(for time: ContinuousClock.Instant) {
+        if time == pending { acknowledged = true }
+    }
+
+    enum Outcome { case idle, waiting, expired, launch }
+    mutating func consume(active: Bool, at now: ContinuousClock.Instant) -> Outcome {
+        guard let pending else { return .idle }
+        if now - pending >= .seconds(12) {
+            self.pending = nil
+            return .expired
+        }
+        guard acknowledged, active else { return .waiting }
+        self.pending = nil
+        lastRequest = now
+        return .launch
+    }
+}

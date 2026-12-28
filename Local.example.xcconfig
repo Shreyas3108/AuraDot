@@ -1,0 +1,7 @@
+// Copy to Local.xcconfig and use your own registration.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = org.example.AuraDot
+AURA_DOMAIN = example.org
+AURA_DOT_SHORTCUT = Call Dot
+META_APP_ID =
+CLIENT_TOKEN =

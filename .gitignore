@@ -1,0 +1,10 @@
+Local.xcconfig
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+.DS_Store
+CODEX_HANDOFF.md
+*.mobileprovision
+*.p12
+*.ipa
