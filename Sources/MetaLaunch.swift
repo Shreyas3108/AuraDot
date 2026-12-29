@@ -102,7 +102,11 @@ final class MetaLaunch: ObservableObject {
                 }
             }
             try source.start(deviceIdentifier: id)
+            #if AURA_LINK_TEST
+            state = "Glasses connected. Voice listener started for diagnostics."
+            #else
             state = "Listening for Meta launch"
+            #endif
             record(state)
         } catch { failed(String(describing: error)) }
     }

@@ -57,7 +57,7 @@ For a private Beta, keep Meta AI Developer Mode off. [Meta's guide](https://wear
 
 If Meta AI offers a way to start the connection there, Aura can handle that [registration request](https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/) too. Tap **Continue** only for a request you initiated. **Decline** cancels the request locally. This route depends on Meta AI offering and delivering the link. It cannot resolve a refusal before the handoff.
 
-The separate **Aura Link** diagnostic target configuration uses a custom callback and Meta app ID zero. It can test the glasses connection independently of the HTTPS Beta callback. Keep your usual Aura Dot build installed. Choose a separate bundle identifier under your developer team.
+The separate **Aura Link** diagnostic target configuration uses a custom callback and Meta app ID zero. It can test the glasses connection independently of the HTTPS Beta callback. A running listener confirms that the SDK started the stream. Meta matches spoken names to the configured integration, so use the **Aura Dot** Beta for the voice test. Keep your usual Aura Dot build installed. Choose a separate bundle identifier under your developer team.
 
 ```sh
 xcodebuild -project Aura.xcodeproj -scheme Aura -configuration Debug \

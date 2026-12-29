@@ -43,7 +43,9 @@ struct Home: View {
                     #endif
                     VStack(alignment: .leading, spacing: 10) {
                         #if AURA_LINK_TEST
-                        Label("Hey Meta, open Aura Link", systemImage: "eyeglasses").font(.headline)
+                        Label("Glasses connection test", systemImage: "eyeglasses").font(.headline)
+                        Text("For voice launch, join the Aura Dot Beta, turn off Developer Mode in Meta AI, then connect in Aura Dot.")
+                            .font(.footnote)
                         #else
                         Label("Hey Meta, open Aura Dot", systemImage: "eyeglasses").font(.headline)
                         #endif
