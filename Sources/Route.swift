@@ -1,5 +1,18 @@
 import Foundation
 
+// Match only our registered callback. Leave the URL (including query) intact for DAT.
+enum MetaCallback {
+    static func accepts(_ url: URL, expected: URL, diagnostic: Bool) -> Bool {
+        guard url.scheme == expected.scheme, url.user == nil, url.password == nil else { return false }
+        if diagnostic { return expected.scheme == "auraraylocal" }
+        guard expected.scheme == "https", let host = expected.host,
+              url.host == host, url.port == expected.port else { return false }
+        let path = url.path(percentEncoded: true)
+        let prefix = expected.path(percentEncoded: true)
+        return !prefix.isEmpty && (path == prefix || path.hasPrefix(prefix + "/"))
+    }
+}
+
 enum Route: String, CaseIterable, Identifiable {
     case dot = "Dot", duet = "Claude Duet", muse = "Muse", gemini = "Gemini Live"
     var id: String { rawValue }

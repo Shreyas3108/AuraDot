@@ -53,6 +53,10 @@ The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live
 
 ## Troubleshooting Meta registration
 
+For a private Beta, open the device menu in Meta AI and check **Settings → Release Channel** if available. Confirm the private channel for your integration. [Meta's guide](https://wearables.developer.meta.com/docs/develop/dat/set-up-release-channels/) says accepting an invitation normally selects it automatically. Leave Meta AI Developer Mode off for this test. A missing channel despite active tester enrollment is useful information for Meta support.
+
+If Meta AI offers a way to start the connection there, Aura can handle that [registration request](https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/) too. Tap **Continue** only for a request you initiated. **Decline** cancels the request locally. This route depends on Meta AI offering and delivering the link. It cannot resolve a refusal before the handoff.
+
 The separate **Aura Link** diagnostic target configuration uses a custom callback and Meta app ID zero. It can test the glasses connection independently of the HTTPS Beta callback. Keep your usual Aura Dot build installed. Choose a separate bundle identifier under your developer team.
 
 ```sh

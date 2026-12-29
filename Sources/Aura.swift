@@ -47,13 +47,26 @@ struct Home: View {
                         #else
                         Label("Hey Meta, open Aura Dot", systemImage: "eyeglasses").font(.headline)
                         #endif
-                        Text(glasses.ready ? meta.state : glasses.status).font(.footnote).foregroundStyle(.secondary)
+                        Text(glasses.needsDecision ? "Connect to Meta AI? Continue only if you requested this connection." :
+                                (glasses.ready ? meta.state : glasses.status)).font(.footnote).foregroundStyle(.secondary)
                         if !meta.lastResult.isEmpty { Text(meta.lastResult).font(.footnote) }
-                        if glasses.ready {
+                        if glasses.needsDecision {
+                            HStack(spacing: 20) {
+                                Button("Continue") { Task { await glasses.answerRegistration(allow: true) } }
+                                    .buttonStyle(.borderedProminent)
+                                Button("Decline") { Task { await glasses.answerRegistration(allow: false) } }
+                            }
+                        } else if glasses.ready {
                             Button("Reconnect voice") { meta.reconnect() }
                         } else {
                             Button("Connect with Meta AI") { Task { await glasses.register() } }
                                 .disabled(!glasses.canRegister)
+                            #if !AURA_LINK_TEST
+                            if glasses.waitingForMeta {
+                                Text("If Meta AI shows an error, check your glasses settings in Meta AI under Release Channel. Select Aura Dot Beta if it appears. Keep Meta AI Developer Mode off for this Beta.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            #endif
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                         .background(.mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))

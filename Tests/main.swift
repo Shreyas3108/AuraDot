@@ -34,3 +34,20 @@ print("Voice handoff checks passed")
 precondition(Route.duet.defaultName == "Open Claude Duet")
 precondition(Route.gemini.defaultName == "Open Gemini Live")
 precondition(Route.muse.defaultName == "Open Muse")
+
+let callback = URL(string: "https://example.org/auradot/callback")!
+func allowed(_ link: String) -> Bool {
+    MetaCallback.accepts(URL(string: link)!, expected: callback, diagnostic: false)
+}
+precondition(allowed("https://example.org/auradot/callback?example=1"))
+precondition(allowed("https://example.org/auradot/callback/registration"))
+precondition(!allowed("https://example.org/auradot/callback-other"))
+precondition(!allowed("https://example.org/auradot/callback%2Fother"))
+precondition(!allowed("https://example.org:8080/auradot/callback"))
+precondition(!allowed("https://user@example.org/auradot/callback"))
+precondition(!allowed("https://example.org.invalid/auradot/callback"))
+precondition(!allowed("http://example.org/auradot/callback"))
+precondition(!allowed("auraraylocal://registration"))
+precondition(MetaCallback.accepts(URL(string: "auraraylocal://registration")!,
+                                  expected: URL(string: "auraraylocal://")!, diagnostic: true))
+print("Meta callback checks passed")

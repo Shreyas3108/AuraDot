@@ -8,8 +8,13 @@ final class Glasses: ObservableObject {
     @Published var status = "Connect your glasses in Meta AI first."
     @Published var ready = false
     @Published var active = false
-    @Published private(set) var canRegister = false
-    private var requesting = false
+    @Published private var available = false
+    @Published private var requesting = false
+    @Published private var registrationRequest: RegistrationRequest?
+    @Published private(set) var waitingForMeta = false
+    private var lastAnsweredFlow: String?
+    var needsDecision: Bool { registrationRequest != nil }
+    var canRegister: Bool { available && !requesting && !needsDecision }
     private var configured = false
     #if AURA_REGISTRATION_CHECK
     private var testOnce = ProcessInfo.processInfo.arguments.contains("-AuraCheckRegistration")
@@ -37,7 +42,8 @@ final class Glasses: ObservableObject {
         for await state in Wearables.shared.registrationStateStream() {
             let previous = ready
             ready = state == .registered
-            canRegister = state == .available && !requesting
+            available = state == .available
+            waitingForMeta = state == .registering
             if !ready && active { stop("Registration ended.") }
             switch state {
             case .available: status = previous ? "Connection ended." : "Ready to connect to Meta AI."
@@ -60,16 +66,12 @@ final class Glasses: ObservableObject {
         }
     }
     func register() async {
-        guard configured, canRegister, !requesting, Wearables.shared.registrationState == .available else { return }
+        guard configured, canRegister, Wearables.shared.registrationState == .available else { return }
         requesting = true
-        canRegister = false
         #if AURA_REGISTRATION_CHECK
         testOnce = false
         #endif
-        defer {
-            requesting = false
-            canRegister = Wearables.shared.registrationState == .available
-        }
+        defer { requesting = false }
         #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST registration requested")
         #endif
@@ -107,18 +109,23 @@ final class Glasses: ObservableObject {
         guard configured,
               let config = Bundle.main.infoDictionary?["MWDAT"] as? [String: Any],
               let link = config["AppLinkURLScheme"] as? String, let expected = URL(string: link),
-              url.scheme == expected.scheme else { return }
-        if expected.scheme == "https" {
-            guard url.host == expected.host, url.port == expected.port,
-                  url.path == expected.path || url.path.hasPrefix(expected.path + "/") else { return }
-        } else {
-            guard config["MetaAppID"] as? String == "0", expected.scheme == "auraraylocal" else { return }
-        }
+              MetaCallback.accepts(url, expected: expected, diagnostic: config["MetaAppID"] as? String == "0")
+        else { return }
         #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST callback received")
         #endif
         do {
-            let handled = try await Wearables.shared.handleUrl(url)
+            let handled = try await Wearables.shared.handleUrl(url, onRegistrationRequest: { [weak self] request in
+                Task { @MainActor in
+                    guard let self, request.flowID != self.lastAnsweredFlow,
+                          request.flowID != self.registrationRequest?.flowID else { return }
+                    // A newer request supersedes a stale prompt. Never auto-approve a link.
+                    self.registrationRequest = request
+                    #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
+                    print("AURA_TEST connection confirmation needed")
+                    #endif
+                }
+            })
             #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
             print("AURA_TEST callback handled \(handled)")
             #endif
@@ -127,6 +134,31 @@ final class Glasses: ObservableObject {
             print("AURA_TEST callback error \(error.rawValue)")
             #endif
             status = "Meta AI could not complete the connection (\(error.rawValue)). Check the account in Meta AI."
+        }
+    }
+    func answerRegistration(allow: Bool) async {
+        guard let request = registrationRequest, !requesting else { return }
+        requesting = true
+        registrationRequest = nil
+        lastAnsweredFlow = request.flowID
+        defer { requesting = false }
+        do {
+            if allow {
+                status = "Waiting for Meta AI to finish connecting…"
+                try await request.continueRegistration()
+            } else {
+                try await request.cancelRegistration(returnToMetaAI: false)
+                status = "Connection request declined."
+            }
+        } catch {
+            switch error {
+            case .networkUnavailable: status = "Connect to the internet and request a new connection."
+            case .alreadyHandled, .invalidRequest: status = "This request is no longer valid. Start a new one in Meta AI."
+            case .metaAINotInstalled: status = "Install or update Meta AI on this iPhone."
+            case .configurationInvalid: status = "Check the registered iOS app and callback settings."
+            case .cancellationFailed: status = "Could not decline this request. Check its status in Meta AI."
+            case .registrationFailed: status = "Could not connect. Check the release channel in Meta AI."
+            }
         }
     }
     func start() async {
