@@ -1,14 +1,21 @@
-# Aura Dot
+# Aura Router · Aura Dot for iPhone
 
-An experimental voice router for iPhone, Meta glasses and Apple Shortcuts. Build it yourself with SwiftUI and Meta Wearables DAT 1.2.0. No app server or paid model API is needed. You need your own accounts and any access required by your chosen assistants.
+Route a spoken choice from Meta glasses to an Apple shortcut. Aura is open source and runs without an Aura server, subscription or model API key. You provide the glasses, iPhone, signing credentials and any services your shortcuts use.
 
-## What happens when you say “Hey Meta, open Aura Dot”
+## How it works
 
-1. Meta recognizes the registered app name and sends a LaunchApp event. Try “Hey Meta, start Aura Dot” or “Hey Meta, open the Aura Dot app” if the shorter phrase is missed.
-2. Aura acknowledges the launch and waits until its iPhone scene is active. Pending requests expire after 12 seconds. A short cooldown suppresses duplicate launches.
-3. By default, Aura runs your Dot shortcut. Turn on **Ask for a destination** to listen for a second phrase instead. Say “Dots,” “Duet,” “Gemini Live” or “Muse” after the app opens. DAT 1.2.0 supplies a device identifier and response handle, without a transcript of your command.
+1. Say **“Hey Meta, open Aura Dot”** or **“Hey Meta, start Aura Dot”**. Use the app name configured in your Meta project. The router screen is called Aura Router.
+2. With **Ask for a destination** on, wait for **“Which shortcut?”**, then say one saved name. The starter choices are **Dots**, **Duet**, **Gemini** and **Muse**. You have about five seconds. An unmatched or ambiguous answer runs nothing.
+3. Aura opens the selected shortcut in Apple Shortcuts. For example, a shortcut can start a call with your personal Dot. To skip the question, switch off **Ask for a destination** and choose a direct shortcut. Existing direct-mode preferences are preserved.
+4. Test without Meta by tapping the microphone or using **Ask for a shortcut** in Apple Shortcuts. You can assign that action to the Action Button or try **“Siri, ask Aura Dot for a shortcut.”** First allow speech recognition and microphone access on your iPhone.
 
-Start with an awake, unlocked iPhone. Voice launch is experimental. An iOS prompt, a suspended app or a locked phone can interrupt the handoff. Launch history reports whether iOS accepted the URL. Only the destination app can confirm a call actually started.
+Start with an unlocked iPhone. The glasses must deliver a launch event and Aura must become active before it can listen or hand off. A visible listener does not guarantee that Meta can foreground the app. Locked and background launches need device testing. Launch history reports whether iOS accepted a URL. Check the destination itself to verify a call.
+
+## Build your shortcut library
+
+- In **Routes → New shortcut**, enter the exact Apple shortcut name. Add one spoken alias per line. Tap **Done**, then **Save**. Swipe to remove a mapping without deleting the underlying Apple shortcut. The original Dot mapping stays available for existing users.
+- In **Routes → Import names**, paste one name per line. With a synced Mac, run `shortcuts list | pbcopy` and use Universal Clipboard to paste on the phone. Importing names never runs a shortcut. Open each new entry to opt it into voice control. Leave sensitive actions tap-only.
+- If a shortcut opens an app but fails to start the intended session, check the action inside Apple Shortcuts. A Gemini launch does not share the glasses camera.
 
 ## Setup
 
@@ -35,15 +42,15 @@ Start with an awake, unlocked iPhone. Voice launch is experimental. An iOS promp
 ## Local checks
 
 ```sh
-xcrun swiftc Sources/Route.swift Tests/main.swift -o /tmp/aura-tests && /tmp/aura-tests
+xcrun swiftc Sources/Route.swift Sources/ShortcutRoute.swift Tests/main.swift -o /tmp/aura-tests && /tmp/aura-tests
 xcodebuild -project Aura.xcodeproj -scheme Aura -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
 ## Privacy and limitations
 
-The app keeps preferences locally and a short in-memory history without device IDs, speech or URLs. Optional speech recognition can use Apple servers when offline recognition is unavailable. Camera preview does not save frames. Meta SDK analytics opt-out is enabled.
+The app keeps shortcut mappings locally and a short in-memory history without device IDs, speech or URLs. An optional developer build flag, `AURA_LAUNCH_TRACE`, writes up to 60 recent status events to the app cache and development console. The cache is replaced at the next traced launch. It contains no shortcut names, URLs, device identifiers, audio, transcripts or camera images. Optional speech recognition can use Apple servers when offline recognition is unavailable. Camera preview does not save frames. Meta SDK analytics opt-out is enabled.
 
-The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live, return to Aura and show the test card before using the optional preview. The entire screen may be shared, including notifications. Get consent and stop the broadcast separately from the preview. Aura has no direct video connection to Dot or Gemini.
+Verify the local camera first in **Ray-Ban preview**. Approve access in Meta AI, return to Aura, and allow Local Network if prompted. Stop the preview before switching apps. The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live, return to Aura and show the test card before using the optional preview. The entire screen may be shared, including notifications. Get consent and stop the broadcast separately from the preview. Aura has no direct video connection to Dot or Gemini.
 
 [Project and privacy information](https://shreyas3108.github.io/auradot/) · [Voice invocation guide](https://wearables.developer.meta.com/docs/develop/dat/voice-invocations/)
 

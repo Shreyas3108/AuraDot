@@ -43,10 +43,8 @@ enum Route: String, CaseIterable, Identifiable {
         return parts.url
     }
     static func heard(_ text: String) -> Route? {
-        let words = text.lowercased().split { !$0.isLetter }.map(String.init)
-        let aliases: [String: Route] = ["dot":.dot,"dots":.dot,"duet":.duet,"claude":.duet,"muse":.muse,"gemini":.gemini]
-        let matches = Set(words.compactMap { aliases[$0] })
-        return matches.count == 1 ? matches.first : nil
+        guard let hit = ShortcutRoute.match(text, in: ShortcutRoute.defaults) else { return nil }
+        return Route(rawValue: hit.id)
     }
 }
 

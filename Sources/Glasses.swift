@@ -27,11 +27,13 @@ final class Glasses: ObservableObject {
     private var lastFrame = Date.distantPast
 
     init() {
+        Trace.event("App initialized")
         do { try Wearables.configure() }
-        catch { status = "Meta SDK setup failed. Check the bundle and developer settings."; return }
+        catch { Trace.event("Configuration error"); status = "Meta SDK setup failed. Check the bundle and developer settings."; return }
         configured = true
         let sdk = Wearables.shared
         ready = sdk.registrationState == .registered
+        Trace.event(ready ? "Registered at startup" : "Waiting for registration")
         #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST setup \(sdk.registrationState.rawValue)")
         #endif
@@ -40,6 +42,7 @@ final class Glasses: ObservableObject {
     func monitor() async {
         guard configured else { return }
         for await state in Wearables.shared.registrationStateStream() {
+            Trace.event("Registration state " + String(state.rawValue))
             let previous = ready
             ready = state == .registered
             available = state == .available
@@ -106,6 +109,7 @@ final class Glasses: ObservableObject {
         #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST incoming callback before validation")
         #endif
+        Trace.event("Received app link")
         guard configured,
               let config = Bundle.main.infoDictionary?["MWDAT"] as? [String: Any],
               let link = config["AppLinkURLScheme"] as? String, let expected = URL(string: link),
@@ -126,6 +130,7 @@ final class Glasses: ObservableObject {
                     #endif
                 }
             })
+            Trace.event(handled ? "SDK accepted callback" : "SDK ignored callback")
             #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
             print("AURA_TEST callback handled \(handled)")
             #endif
@@ -166,13 +171,30 @@ final class Glasses: ObservableObject {
         active = true
         let run = UUID()
         epoch = run
+        Trace.event("Camera permission check")
+        lastFrame = Date()
         status = "Checking camera permission…"
         do {
             let sdk = Wearables.shared
             var access = try await sdk.checkPermissionStatus(.camera)
-            if access != .granted { access = try await sdk.requestPermission(.camera) }
+            guard run == epoch else { return }
+            if access != .granted {
+                Trace.event("Requesting camera permission")
+                status = "Approve camera access in Meta AI and return to Aura."
+                access = try await sdk.requestPermission(.camera)
+            }
             guard run == epoch else { return }
             guard access == .granted else { stop("Camera permission denied in Meta AI."); return }
+            Trace.event("Camera permission granted")
+            for _ in 0..<100 {
+                guard run == epoch else { return }
+                if UIApplication.shared.applicationState == .active { break }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            guard run == epoch else { return }
+            guard UIApplication.shared.applicationState == .active else {
+                stop("Return to Aura and start the preview again."); return
+            }
             let device = AutoDeviceSelector(wearables: sdk)
             selector = device
             let link = try sdk.createSession(deviceSelector: device)
@@ -180,7 +202,9 @@ final class Glasses: ObservableObject {
             link.statePublisher.listen { [weak self] state in
                 Task { @MainActor in
                     guard let self, self.epoch == run else { return }
+                    Trace.event("Camera session " + String(describing: state))
                     if state == .started { self.attach(run) }
+                    if state == .paused { self.status = "Session paused. Put on the glasses and end any other camera session." }
                     if state == .stopped { self.stop("Disconnected. Check the glasses and retry.") }
                 }
             }.store(in: listeners)
@@ -193,16 +217,30 @@ final class Glasses: ObservableObject {
             status = "Waiting for glasses…"
             lastFrame = Date()
             try link.start()
+            if link.state == .started { attach(run) }
         } catch { if epoch == run { stop("Could not start. \(error)") } }
     }
     private func attach(_ run: UUID) {
         guard let session, camera == nil else { return }
         do {
-            let config = StreamConfiguration(videoCodec: .raw, resolution: .medium, frameRate: 15)
+            Trace.event("Attaching camera")
+            let config = StreamConfiguration()
             guard let lens = try session.addCamera(config: config) else {
                 stop("Camera unavailable. End other camera sessions and retry."); return
             }
             camera = lens
+            lens.stream.statePublisher.listen { [weak self] state in
+                Task { @MainActor in
+                    guard let self, self.epoch == run else { return }
+                    Trace.event("Camera stream " + String(describing: state))
+                    switch state {
+                    case .waitingForDevice: self.status = "Waiting for glasses. Wear them and check Bluetooth."
+                    case .streaming: self.status = "Receiving video. Waiting for a picture…"
+                    case .paused: self.status = "Camera paused. Check that the glasses are on."
+                    default: break
+                    }
+                }
+            }.store(in: listeners)
             lens.stream.videoFramePublisher.listen { [weak self] video in
                 guard let image = video.makeUIImage() else { return }
                 Task { @MainActor in
@@ -214,7 +252,18 @@ final class Glasses: ObservableObject {
             lens.stream.errorPublisher.listen { [weak self] error in
                 Task { @MainActor in
                     guard self?.epoch == run else { return }
-                    self?.stop("Stream error. \(error)")
+                    switch error {
+                    case .localNetworkPermissionDenied:
+                        Trace.event("Local network denied")
+                        self?.stop("Allow Local Network for Aura Dot in iPhone Settings, then retry.")
+                    case .permissionDenied:
+                        Trace.event("Camera access denied")
+                        self?.stop("Allow camera access for Aura Dot in Meta AI.")
+                    case .hingesClosed: self?.stop("Unfold and wear the glasses.")
+                    default:
+                        Trace.event("Camera stream error")
+                        self?.stop("Stream error. \(error)")
+                    }
                 }
             }.store(in: listeners)
             status = "Waiting for camera frames…"
@@ -222,14 +271,20 @@ final class Glasses: ObservableObject {
         } catch { stop("Camera unavailable. \(error)") }
     }
     func checkFreshness() {
-        guard session != nil else { return }
+        guard active else { return }
+        if session == nil {
+            if Date().timeIntervalSince(lastFrame) > 60 { stop("Permission check timed out. Check Meta AI and retry.") }
+            return
+        }
         let gap = Date().timeIntervalSince(lastFrame)
         if gap > 2 && frame != nil { frame = nil; status = "Feed paused. Waiting for frames…" }
         if gap > 25 { stop("No frames. Wake the glasses and try again.") }
     }
     func stop(_ message: String = "Preview stopped.") {
+        Trace.event("Camera stopped")
         epoch = UUID()
         listeners.clear()
+        camera?.stream.stop()
         session?.stop()
         camera = nil
         session = nil

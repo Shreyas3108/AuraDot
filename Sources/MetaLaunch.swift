@@ -20,6 +20,7 @@ final class MetaLaunch: ObservableObject {
     // Ephemeral, fixed descriptions only. Never log a URL, transcript or device ID.
     func record(_ message: String) {
         let stamp = Date.now.formatted(.dateTime.hour().minute().second())
+        Trace.event(message)
         events.insert("\(stamp)  \(message)", at: 0)
         if events.count > 25 { events.removeLast() }
     }
@@ -29,17 +30,25 @@ final class MetaLaunch: ObservableObject {
         watchID = run
         reset()
         defer { if watchID == run { reset() } }
-        for await ids in Wearables.shared.devicesStream() {
+        let sdk = Wearables.shared
+        let updates = sdk.devicesStream()
+        select(sdk.devices)
+        for await ids in updates {
             guard !Task.isCancelled, watchID == run else { break }
-            if let current, ids.contains(current) { continue }
-            reset()
-            guard let id = ids.first, let device = Wearables.shared.deviceForIdentifier(id) else { continue }
-            current = id
-            linkToken = device.addLinkStateListener { [weak self] _ in
-                Task { @MainActor in self?.connect(id) }
-            }
-            connect(id)
+            select(ids)
         }
+    }
+
+    private func select(_ ids: [DeviceIdentifier]) {
+        Trace.event("Available glasses " + String(ids.count))
+        if let current, ids.contains(current) { connect(current, force: false); return }
+        reset()
+        guard let id = ids.first, let device = Wearables.shared.deviceForIdentifier(id) else { return }
+        current = id
+        linkToken = device.addLinkStateListener { [weak self] _ in
+            Task { @MainActor in self?.connect(id, force: false) }
+        }
+        connect(id)
     }
 
     private func stopStream() {
@@ -81,6 +90,7 @@ final class MetaLaunch: ObservableObject {
                 guard let launch = action as? LaunchApp else { return }
                 let when = ContinuousClock.now
                 Task { @MainActor in
+                    Trace.event("Launch callback")
                     guard let self, self.streamID == run, self.current == launch.deviceIdentifier else {
                         _ = await launch.responseHandle.sendFailure(actionOutput: nil)
                         return
@@ -114,8 +124,12 @@ final class MetaLaunch: ObservableObject {
     func shouldLaunch(active: Bool) -> Bool {
         switch gate.consume(active: active, at: .now) {
         case .launch: return true
-        case .expired: lastResult = "Launch expired. Please repeat."
-        case .waiting: lastResult = "Launch received. Bring Aura to the foreground."
+        case .expired:
+            record("Launch expired")
+            lastResult = "Launch expired. Please repeat."
+        case .waiting:
+            record("Waiting for foreground or acknowledgement")
+            lastResult = "Launch received. Bring Aura to the foreground."
         case .idle: break
         }
         return false

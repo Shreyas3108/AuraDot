@@ -25,12 +25,14 @@ struct Home: View {
     @Environment(\.scenePhase) var phase
     @EnvironmentObject var glasses: Glasses
     @StateObject private var meta = MetaLaunch()
-    @AppStorage("voiceRouter") private var router = false
+    @AppStorage("voiceRouter") private var router = true
     @State private var awaitingReturn = false
     @State private var editor = false
     @State private var preview = false
-    @State private var version = 0
-    let icons = ["circle.dotted", "waveform", "bubble.left.and.bubble.right", "sparkles"]
+    @State private var routes = ShortcutRoute.load()
+    @AppStorage("askAuraAt") private var askAt: Double = 0
+    @AppStorage("directRoute") private var directID = Route.dot.id
+    private var direct: ShortcutRoute? { routes.first { $0.id == directID } }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -39,7 +41,7 @@ struct Home: View {
                     Text("Aura Link").font(.largeTitle.bold())
                     Text("Developer Mode connection test").foregroundStyle(.orange)
                     #else
-                    Text("Aura Dot").font(.largeTitle.bold())
+                    Text("Aura Router").font(.largeTitle.bold())
                     #endif
                     VStack(alignment: .leading, spacing: 10) {
                         #if AURA_LINK_TEST
@@ -74,8 +76,14 @@ struct Home: View {
                         .background(.mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
                     Toggle("Ask for a destination", isOn: $router)
                         .font(.headline)
-                    Text(router ? "After Aura opens, say Dots, Duet, Gemini Live or Muse." : "A glasses launch goes straight to your Dot shortcut.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if router {
+                        Text("Wait for “Which shortcut?” and say a saved name.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Picker("Launch immediately", selection: $directID) {
+                            ForEach(routes) { route in Text(route.name).tag(route.id) }
+                        }
+                    }
                     Button {
                         if voice.listening { voice.cancel() } else { listen() }
                     } label: {
@@ -83,24 +91,8 @@ struct Home: View {
                               systemImage: voice.listening ? "stop.fill" : "mic.fill")
                         .font(.headline).frame(maxWidth: .infinity).padding(10)
                     }.buttonStyle(.borderedProminent).foregroundStyle(.black)
-                    Text(voice.note.isEmpty ? "Dot, Claude, Muse or Gemini" : voice.note)
+                    Text(voice.note.isEmpty ? routes.filter(\.enabled).map(\.name).joined(separator: " · ") : voice.note)
                         .font(.subheadline).foregroundStyle(.secondary)
-                    VStack(spacing: 0) {
-                        ForEach(Array(Route.allCases.enumerated()), id: \.offset) { index, route in
-                            Button { launch(route) } label: {
-                                HStack(spacing: 16) {
-                                    Image(systemName: icons[index]).font(.title2).frame(width: 32).foregroundStyle(.mint)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(route.rawValue).font(.headline)
-                                        Text(route.shortcut).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
-                                }.padding().contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            if index < 3 { Divider().padding(.leading, 64) }
-                        }
-                    }.id(version).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
                     Button { voice.cancel(); preview = true } label: {
                         HStack {
                             Label("Ray-Ban preview", systemImage: "eyeglasses").font(.headline)
@@ -108,6 +100,25 @@ struct Home: View {
                             Image(systemName: "chevron.right")
                         }.padding().background(.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                     }
+                    VStack(spacing: 0) {
+                        ForEach(routes) { route in
+                            Button { launch(route) } label: {
+                                HStack(spacing: 16) {
+                                    Image(systemName: route.icon).font(.title2).frame(width: 32).foregroundStyle(.mint)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(route.name).font(.headline)
+                                        Text(route.shortcut).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if !route.enabled {
+                                        Image(systemName: "mic.slash").accessibilityLabel("Tap only")
+                                    }
+                                    Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
+                                }.padding().contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if route.id != routes.last?.id { Divider().padding(.leading, 64) }
+                        }
+                    }.background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 20))
                     DisclosureGroup("Launch history") {
                         ForEach(meta.events.indices, id: \.self) { index in
                             Text(meta.events[index]).font(.caption.monospacedDigit())
@@ -118,9 +129,16 @@ struct Home: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }.padding(20)
             }
-            .navigationTitle("Aura").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Shortcuts").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Routes") { voice.cancel(); editor = true } }
-            .sheet(isPresented: $editor, onDismiss: { version += 1 }) { SettingsView() }
+            .sheet(isPresented: $editor) {
+                RouteEditor(items: routes) { updated in
+                    if !updated.contains(where: { $0.id == directID }) { directID = Route.dot.id }
+                    store(updated)
+                }
+            }
+            .onAppear { importSyncedNames(); consumeAsk() }
+            .onChange(of: askAt) { _, _ in consumeAsk() }
             .fullScreenCover(isPresented: $preview) { PreviewScreen() }
             .task(id: glasses.ready) { if glasses.ready { await meta.watch() } }
             .onChange(of: meta.update) { _, _ in consumeIntent() }
@@ -129,6 +147,7 @@ struct Home: View {
                 if state == .active {
                     if awaitingReturn { meta.record("Returned to Aura"); awaitingReturn = false }
                     meta.reconnect(force: false)
+                    consumeAsk()
                     consumeIntent()
                 }
                 if state == .background { voice.cancel() }
@@ -143,58 +162,47 @@ struct Home: View {
         }
         editor = false
         if router {
+            meta.record("Starting destination selection")
             meta.lastResult = "Voice router selected"
             listen()
         } else {
-            meta.lastResult = "Requesting Dot…"
-            launch(.dot)
+            if let direct { launch(direct) } else { editor = true }
         }
     }
 
-    func listen() { Task { await voice.listen(launch) } }
-    func launch(_ route: Route) {
+    private func store(_ updated: [ShortcutRoute]) {
+        guard let data = try? JSONEncoder().encode(updated) else { return }
+        routes = updated
+        UserDefaults.standard.set(data, forKey: ShortcutRoute.storage)
+    }
+    private func importSyncedNames() {
+        let path = URL.cachesDirectory.appending(path: "AuraShortcutNames.txt")
+        guard let names = try? String(contentsOf: path, encoding: .utf8) else { return }
+        let additions = ShortcutRoute.additions(names, to: routes)
+        store(routes + additions)
+        Trace.event("Synced route count " + String(routes.count))
+        try? FileManager.default.removeItem(at: path)
+    }
+    private func consumeAsk() {
+        guard askAt > 0, phase == .active else { return }
+        let age = Date.now.timeIntervalSince1970 - askAt
+        askAt = 0
+        guard (0..<12).contains(age), !voice.listening else { return }
+        if preview { glasses.stop(); preview = false }
+        editor = false
+        listen()
+    }
+    func listen() { Task { await voice.listen(routes, launch: launch) } }
+    func launch(_ route: ShortcutRoute) {
         voice.cancel()
         guard let url = Route.url(route.shortcut) else { editor = true; return }
         guard phase == .active else { meta.lastResult = "Unlock your phone and repeat."; return }
-        meta.record("Requesting " + route.rawValue)
+        meta.record("Requesting shortcut")
         awaitingReturn = true
         openURL(url) { ok in
             if !ok { awaitingReturn = false }
-            meta.lastResult = ok ? "Sent to Shortcuts · " + route.rawValue : "Could not open Shortcuts. Check Routes."
+            meta.lastResult = ok ? "Sent to Shortcuts · " + route.name : "Could not open Shortcuts. Check Routes."
             meta.record(ok ? "iOS accepted URL" : "iOS declined URL")
-        }
-    }
-}
-
-struct SettingsView: View {
-    @Environment(\.dismiss) var dismiss
-    @State private var names = Route.allCases.map(\.shortcut)
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Shortcut names") {
-                    ForEach(Route.allCases.indices, id: \.self) { i in
-                        VStack(alignment: .leading) {
-                            Text(Route.allCases[i].rawValue).font(.caption).foregroundStyle(.secondary)
-                            TextField("Shortcut name", text: $names[i]).autocorrectionDisabled()
-                        }
-                    }
-                }
-                Section("In Apple Shortcuts") {
-                    Text("Use the exact name of your shortcut with ChatGPT’s Dot action in Call mode. For each other name, create a shortcut with Open App and select the matching app. Substitute a voice action if available.")
-                    Link("Open Shortcuts", destination: URL(string: "shortcuts://")!)
-                    Text("For glasses launch, register the name Aura Dot on a Meta Beta release channel. Enable Launch with Hey Meta. Turn on Ask for a destination to choose by voice.")
-                }
-            }.navigationTitle("Routes")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        for (i, route) in Route.allCases.enumerated() { route.shortcut = names[i] }
-                        dismiss()
-                    }.disabled(names.contains { Route.url($0) == nil })
-                }
-            }
         }
     }
 }

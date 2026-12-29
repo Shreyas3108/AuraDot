@@ -51,3 +51,23 @@ precondition(!allowed("auraraylocal://registration"))
 precondition(MetaCallback.accepts(URL(string: "auraraylocal://registration")!,
                                   expected: URL(string: "auraraylocal://")!, diagnostic: true))
 print("Meta callback checks passed")
+
+let builtins = ShortcutRoute.defaults
+precondition(ShortcutRoute.validation(builtins) == nil)
+precondition(ShortcutRoute.match("don't call Dots", in: builtins) == nil)
+precondition(ShortcutRoute.match("please open CLAUDE duet!", in: builtins)?.id == Route.duet.id)
+let imported = ShortcutRoute.additions("  Read Agenda  \r\nread agenda\n\n\(builtins[0].shortcut)\nHome + Work", to: builtins)
+precondition(imported.count == 2 && imported.allSatisfy { !$0.enabled })
+precondition(ShortcutRoute.match("Read agenda", in: imported) == nil)
+var custom = imported[0]
+custom.phrases = ["Agenda", "Daily brief"]
+custom.enabled = true
+precondition(ShortcutRoute.match("run daily brief.", in: builtins + [custom]) == custom)
+precondition(ShortcutRoute.match("never mind", in: builtins + [custom]) == nil)
+let collision = ShortcutRoute(shortcut: "Other", phrases: ["OPEN Agenda"])
+precondition(ShortcutRoute.validation([custom, collision]) != nil)
+precondition(ShortcutRoute.match("open agenda", in: [custom, collision]) == nil)
+let encoded = try JSONEncoder().encode(builtins + imported)
+let saved = try JSONDecoder().decode([ShortcutRoute].self, from: encoded)
+precondition(saved == builtins + imported)
+print("Custom route, import, collision and persistence checks passed")
