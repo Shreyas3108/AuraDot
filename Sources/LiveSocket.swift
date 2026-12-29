@@ -9,7 +9,8 @@ private final class DirectConnection: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 final class LiveSocket {
-    private let session = URLSession(configuration: .ephemeral, delegate: DirectConnection(), delegateQueue: nil)
+    private let session: URLSession
+    private let allowCellular: Bool
     private var connection: URLSessionWebSocketTask?
     private var interaction: String?
     private var secret: String
@@ -19,10 +20,17 @@ final class LiveSocket {
     var onEvent: (LiveProtocol.Event) -> Void = { _ in }
     var onSent: (Bool, Int) -> Void = { _, _ in }
 
-    init(key: String) { secret = key }
+    init(key: String, allowCellular: Bool) {
+        secret = key
+        self.allowCellular = allowCellular
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.allowsCellularAccess = allowCellular
+        session = URLSession(configuration: configuration, delegate: DirectConnection(), delegateQueue: nil)
+    }
 
     func connect() {
         var request = URLRequest(url: LiveProtocol.endpoint)
+        request.allowsCellularAccess = allowCellular
         request.setValue(secret, forHTTPHeaderField: "x-goog-api-key")
         let task = session.webSocketTask(with: request)
         connection = task
@@ -95,7 +103,11 @@ final class LiveSocket {
     private func failed(_ task: URLSessionWebSocketTask) {
         guard connection === task else { return }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
-        onEvent(.error(LiveProtocol.failure(String(status))))
+        if !allowCellular && status == 0 {
+            onEvent(.error("Gemini could not connect with cellular blocked. Check Wi-Fi and try again."))
+        } else {
+            onEvent(.error(LiveProtocol.failure(String(status))))
+        }
     }
 
     func close() {

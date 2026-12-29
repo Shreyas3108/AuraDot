@@ -59,6 +59,7 @@ struct PreviewScreen: View {
                 } else { Button("Close") { dismiss() } }
             }.buttonStyle(.bordered).padding().background(.black.opacity(0.8))
         }
+        .overlay { AwarePairingPanel(pairing: glasses.pairing) }
         .onChange(of: phase) { _, state in
             if state == .background && glasses.hasSession { glasses.stop("Preview ended in background.") }
         }

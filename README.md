@@ -13,7 +13,11 @@ Start with an unlocked iPhone. The glasses must deliver a launch event and Aura 
 
 ## Aura Vision · experimental locked-phone test
 
-**Start unlocked.** Enable camera streaming on the Meta integration and confirm the local preview first. End screen sharing and stop preview. Wear the glasses, select them for Bluetooth calls and leave cellular data available for Google while the iPhone uses glasses Wi-Fi.
+**Start unlocked.** Enable camera streaming on the Meta integration and confirm the local preview first. End screen sharing and stop preview. Wear the glasses, select them for Bluetooth calls and connect your iPhone to your usual Wi-Fi.
+
+On supported devices running iOS 26.5 or later, the [experimental Wi-Fi Aware feature](https://github.com/meta/meta-wearables-dat-ios/blob/main/CHANGELOG.md) lets the glasses stream video without replacing your usual Wi-Fi connection. During the first local test, remember the code displayed in Aura, tap **Pair glasses** and finish the iPhone pairing prompt. Only confirm your own glasses. The prompt expires in about a minute. Skipping pairing, incompatible hardware or a failed attempt may cause Meta to offer the glasses hotspot. Decline the hotspot prompt for a Wi-Fi Aware test.
+
+**Internet route** shows the default iPhone network. It cannot identify the private camera transport. Check for successful pairing, a growing decoded count and a working Gemini call while still on Wi-Fi. Leave **Allow cellular data for Gemini** off to exclude mobile data for that call. Enabling it permits the older hotspot plus cellular setup and may incur charges. This toggle affects only Aura’s Gemini session.
 
 1. In **Aura Vision**, tap **Test glasses locally**. Verify the headset name and wait for fresh pictures. Lock the phone for 20 seconds while seated. Unlock, stop, and check that the background decoded count increased. This local check exercises the microphone and camera for up to 90 seconds without connecting to Google.
 2. Use a dedicated [AI Studio](https://aistudio.google.com/api-keys) project with Gemini Live 1 access and billing **off**. Save your own key in Aura Vision. Aura stores it in the unlocked-only, device-local iOS Keychain. Tap **Forget key** to delete it. Revoke it in AI Studio if compromised. Never ship a shared key in an app. Free eligibility and [quota](https://aistudio.google.com/rate-limit) depend on the project. Aura cannot enforce billing settings.
@@ -32,7 +36,7 @@ Vision uses the [Meta SDK’s compressed HEVC stream](https://github.com/meta/me
 ## Setup
 
 1. Create shortcuts on iPhone and test them individually. For **Call Dot**, choose ChatGPT’s Dot action, your personal Dot and Call mode. For **Open Claude Duet**, **Open Gemini Live** and **Open Muse**, use a voice action if available. Open App is a fallback that launches the app only. Shortcut names are editable under **Routes**.
-2. Open Aura.xcodeproj in Xcode 26.4 or newer. Allow Swift Package Manager to resolve the pinned Meta SDK. Target a physical iPhone with iOS 17.2 or later. Use a developer team with access to Associated Domains and Hotspot Configuration and enable iOS Developer Mode for local installation.
+2. Open Aura.xcodeproj in Xcode 26.4 or newer. Allow Swift Package Manager to resolve the pinned Meta SDK. Target a physical iPhone with iOS 17.2 or later. Use a developer team with access to Associated Domains, Hotspot Configuration and [Wi-Fi Aware](https://developer.apple.com/documentation/wifiaware/adopting-wi-fi-aware) (Subscribe) and enable iOS Developer Mode for local installation.
 3. Copy Local.example.xcconfig to Local.xcconfig. Use your unique bundle ID, Apple Team ID and HTTPS domain without the scheme. Never commit local settings or share a signed build containing your configuration.
 4. Host an [Apple association file](https://developer.apple.com/documentation/xcode/supporting-associated-domains) at https://YOUR-DOMAIN/.well-known/apple-app-site-association without redirects. Replace the placeholders in this example.
 

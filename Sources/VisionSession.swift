@@ -37,7 +37,7 @@ final class VisionSession {
     private let speech = AVSpeechSynthesizer()
     private var background: Bool { UIApplication.shared.applicationState == .background }
 
-    func start(_ camera: Glasses, localOnly: Bool) async {
+    func start(_ camera: Glasses, localOnly: Bool, allowCellular: Bool = false) async {
         guard !active, !camera.active, camera.ready, !background else { return }
         let key = localOnly ? nil : VisionKey.read()
         guard localOnly || key != nil else { status = "Unlock and save a Gemini key first."; return }
@@ -131,7 +131,8 @@ final class VisionSession {
         if let key {
             while run == token && frames == 0 { try? await Task.sleep(for: .milliseconds(200)) }
             guard run == token else { return }
-            let socket = LiveSocket(key: key)
+            Trace.event(allowCellular ? "Vision Gemini cellular allowed" : "Vision Gemini cellular blocked")
+            let socket = LiveSocket(key: key, allowCellular: allowCellular)
             self.socket = socket
             socket.onEvent = { [weak self] event in
                 guard let self, self.run == token else { return }
@@ -215,14 +216,21 @@ final class VisionSession {
         guard audio?.running == true, lastMic.duration(to: .now) < .seconds(4) else {
             stop("Bluetooth audio stopped. Check your glasses."); return
         }
+        if frames == 0 && glasses.pairing.pending {
+            guard started.duration(to: .now) < .seconds(105) else {
+                stop("Pairing timed out. Retry with your iPhone unlocked."); return
+            }
+            lastPicture = .now
+            return
+        }
         guard lastPicture.duration(to: .now) < .seconds(frames == 0 ? 30 : 5) else {
             stop("No fresh glasses picture. Vision stopped."); return
         }
         if let socket, !socket.ready, connecting.duration(to: .now) > .seconds(18) {
-            stop("Gemini timed out. Check cellular data while on glasses Wi-Fi."); return
+            stop("Gemini timed out. Check the internet route and your cellular setting."); return
         }
         if let lastSent, lastSent.duration(to: .now) > .seconds(6) {
-            stop("Frame uploads stalled. Check mobile data."); return
+            stop("Frame uploads stalled. Check your internet connection."); return
         }
         volume = audio?.volume ?? 0
         let elapsed = Int(started.duration(to: .now).components.seconds)

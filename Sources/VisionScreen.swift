@@ -7,6 +7,7 @@ struct VisionScreen: View {
     @State private var key = ""
     @State private var saved = false
     @State private var keyError = false
+    @State private var allowCellular = false
     @State private var freeProject = false
 
     var body: some View {
@@ -15,6 +16,7 @@ struct VisionScreen: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Label("Aura Vision", systemImage: "eye").font(.largeTitle.bold())
                     Text(vision.status).font(.headline).foregroundStyle(.mint)
+                    VisionNetworkStatus(pairing: glasses.pairing, active: vision.active)
                     if vision.active || vision.frames > 0 {
                         VStack(alignment: .leading, spacing: 12) {
                             if !vision.route.isEmpty { Label(vision.route, systemImage: "headphones") }
@@ -79,6 +81,9 @@ struct VisionScreen: View {
                             }.disabled(key.isEmpty)
                         }
                         if keyError { Text("Check the key and unlock the iPhone, then retry.").foregroundStyle(.orange) }
+                        Toggle("Allow cellular data for Gemini", isOn: $allowCellular)
+                        Text(allowCellular ? "Mobile data charges may apply." : "Cellular blocked for Gemini. If the glasses use their hotspot, the internet connection may fail.")
+                            .font(.footnote).foregroundStyle(.secondary)
                         Toggle("I verified billing is off for this key’s project", isOn: $freeProject)
                         Text("Aura cannot check billing. Use a free project only. Calls stop after 30 minutes or sooner if the connection fails.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -93,7 +98,7 @@ struct VisionScreen: View {
                         Label("Stop Vision", systemImage: "stop.fill").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).controlSize(.large).padding()
                 } else {
-                    Button { Task { await vision.start(glasses, localOnly: false) } } label: {
+                    Button { Task { await vision.start(glasses, localOnly: false, allowCellular: allowCellular) } } label: {
                         Label("Start Gemini Live", systemImage: "waveform").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent).foregroundStyle(.black).controlSize(.large).padding()
                         .disabled(!saved || !freeProject || !glasses.ready)
@@ -107,5 +112,6 @@ struct VisionScreen: View {
             .onAppear { saved = VisionKey.read() != nil }
             .onDisappear { key = ""; vision.stop() }
         }
+        .overlay { AwarePairingPanel(pairing: glasses.pairing) }
     }
 }

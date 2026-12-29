@@ -166,9 +166,15 @@ final class Glasses: ObservableObject {
             }
         }
     }
+    let pairing = AwarePairing()
+    func monitorPairing() async {
+        guard configured else { return }
+        await pairing.observe()
+    }
     private var visionFrames: VisionFrames?
     func start(vision: VisionFrames? = nil) async {
         guard ready, !active else { return }
+        pairing.begin()
         visionFrames = vision
         active = true
         let run = UUID()
@@ -361,6 +367,7 @@ final class Glasses: ObservableObject {
         }
         let gap = Date().timeIntervalSince(lastFrame)
         if gap > 2 && frame != nil { frame = nil; status = "Feed paused. Waiting for frames…" }
+        if pairing.pending { lastFrame = Date(); return }
         if gap > 25 { stop("No frames. Wake the glasses and try again.") }
     }
     func stop(_ message: String = "Preview stopped.") {
@@ -369,6 +376,7 @@ final class Glasses: ObservableObject {
         listeners.clear()
         camera?.stream.stop()
         session?.stop()
+        pairing.end()
         visionFrames = nil
         camera = nil
         session = nil

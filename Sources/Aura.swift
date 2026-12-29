@@ -11,6 +11,7 @@ struct AuraApp: App {
                 .preferredColorScheme(.dark)
                 .tint(.mint)
                 .task { await glasses.monitor() }
+                .task { await glasses.monitorPairing() }
                 .onOpenURL { url in Task { await glasses.callback(url) } }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { Task { await glasses.callback(url) } }

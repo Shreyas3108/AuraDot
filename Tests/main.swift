@@ -108,3 +108,16 @@ precondition(JSONSerialization.isValidJSONObject(LiveProtocol.firstLook))
 precondition(event(#"{"event_type":"output.transcript.delta","source":"model","text":"a cup"}"#) == .caption("a cup"))
 precondition(event(#"{"event_type":"output.transcript.delta","source":"user","text":"my question"}"#) == .ignore)
 print("Audio levels and first description checks passed")
+
+func readPlist(_ path: String) throws -> [String: Any] {
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    return try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
+}
+let info = try readPlist("Info.plist")
+let permissions = try readPlist("Aura.entitlements")
+let services = info["WiFiAwareServices"] as? [String: [String: Any]]
+precondition(services?["_meta-datax._tcp"]?["Subscribable"] is [String: Any])
+precondition((info["NSAccessorySetupKitSupports"] as? [String])?.contains("WiFi") == true)
+precondition((permissions["com.apple.developer.wifi-aware"] as? [String]) == ["Subscribe"])
+precondition(permissions["com.apple.developer.networking.HotspotConfiguration"] as? Bool == true)
+print("Meta Wi-Fi Aware service and fallback configuration checks passed")

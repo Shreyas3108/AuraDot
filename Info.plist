@@ -23,7 +23,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>9</string>
+	<string>10</string>
 	<key>MWDAT</key>
 	<dict>
 		<key>Analytics</key>
@@ -44,6 +44,18 @@
 	<string>Receive voice launches from your glasses and optionally preview the camera.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Keep the Meta glasses link connected for voice launch.</string>
+	<key>NSAccessorySetupKitSupports</key>
+	<array>
+		<string>WiFi</string>
+	</array>
+	<key>WiFiAwareServices</key>
+	<dict>
+		<key>_meta-datax._tcp</key>
+		<dict>
+			<key>Subscribable</key>
+			<dict/>
+		</dict>
+	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_bonjour._tcp</string>
