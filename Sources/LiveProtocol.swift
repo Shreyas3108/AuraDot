@@ -23,6 +23,11 @@ enum LiveProtocol {
         ]
     }
 
+    static let firstLook: [String: Any] = [
+        "event_type": "input",
+        "content": [["type": "text", "text": "Say Vision ready, then briefly describe the current camera view in one sentence. If no picture is available, say so."]]
+    ]
+
     static func media(_ bytes: Data, video: Bool) -> [String: String] {
         var packet = ["event_type": video ? "input.video.append" : "input.audio.append",
                       "data": bytes.base64EncodedString()]
@@ -30,8 +35,18 @@ enum LiveProtocol {
         return packet
     }
 
+    static func peak(_ pcm: Data) -> Int {
+        pcm.withUnsafeBytes { bytes in
+            var peak = 0
+            for offset in stride(from: 0, to: bytes.count - 1, by: 2) {
+                peak = max(peak, abs(Int(bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self))))
+            }
+            return peak
+        }
+    }
+
     enum Event: Equatable {
-        case ready(String?), audio(Data), interrupt, drain, error(String), ended, ignore
+        case ready(String?), audio(Data), caption(String), interrupt, drain, error(String), ended, ignore
     }
 
     static func read(_ bytes: Data) -> Event {
@@ -41,6 +56,10 @@ enum LiveProtocol {
         case "interaction.created", "interaction.connected":
             return .ready(json["interaction_id"] as? String ?? json["id"] as? String)
         case "interaction.requires_reconnection": return .drain
+        case "output.transcript.delta":
+            guard json["source"] as? String == "model", json["transcription_type"] as? String != "interim",
+                  let text = json["text"] as? String else { return .ignore }
+            return .caption(text)
         case "output.interrupted": return .interrupt
         case "output.audio.append":
             guard let encoded = json["data"] as? String, let pcm = Data(base64Encoded: encoded),

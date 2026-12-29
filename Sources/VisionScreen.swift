@@ -19,12 +19,24 @@ struct VisionScreen: View {
                         VStack(alignment: .leading, spacing: 12) {
                             if !vision.route.isEmpty { Label(vision.route, systemImage: "headphones") }
                             if vision.active && vision.frames == 0 { Text(glasses.status) }
+                            if vision.active {
+                                Button("Play test tone", systemImage: "speaker.wave.2") { vision.testAudio() }
+                                    .buttonStyle(.bordered)
+                                if !vision.local && vision.sent > 0 {
+                                    Button("Describe now", systemImage: "eye") { vision.describe() }
+                                        .buttonStyle(.bordered)
+                                    if !vision.caption.isEmpty { Text(vision.caption).privacySensitive() }
+                                }
+                                Text("Headset volume \(vision.volume)%. Use the volume buttons during the call. Wait until playback ends to speak.")
+                                    .font(.footnote)
+                            }
                             LabeledContent("Elapsed", value: Duration.seconds(vision.seconds).formatted(.time(pattern: .minuteSecond)))
                             LabeledContent("Microphone input", value: vision.microphone ? "Detected" : "Waiting")
                             LabeledContent("Frames decoded", value: String(vision.frames))
                             if !vision.local {
                                 LabeledContent("Frames sent", value: String(vision.sent))
                                 LabeledContent("Reply audio bursts", value: String(vision.replies))
+                                LabeledContent("Received / played", value: "\(vision.receivedBytes / 48) / \(vision.playedBytes / 48) ms")
                             }
                             Divider()
                             Text("While in background").font(.headline)
@@ -46,7 +58,7 @@ struct VisionScreen: View {
                             .font(.footnote).foregroundStyle(.secondary)
                         Divider()
                         Text("Gemini Live 1").font(.title2.bold())
-                        Text("Start sends headset audio and up to one glasses picture per second directly to Google, even while locked. Google may use free inputs for training and human review. Avoid private scenes and get consent.")
+                        Text("Start requests a spoken description and sends headset audio and up to one glasses picture per second directly to Google, even while locked. Google may use free inputs for training and human review. Avoid private scenes and get consent.")
                         Link("Google’s terms", destination: URL(string: "https://ai.google.dev/gemini-api/terms")!)
                         if saved {
                             Label("Key saved on this iPhone", systemImage: "key")

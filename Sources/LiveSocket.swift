@@ -17,7 +17,7 @@ final class LiveSocket {
     private var resuming = false
     private(set) var ready = false
     var onEvent: (LiveProtocol.Event) -> Void = { _ in }
-    var onSent: (Bool) -> Void = { _ in }
+    var onSent: (Bool, Int) -> Void = { _, _ in }
 
     init(key: String) { secret = key }
 
@@ -66,13 +66,18 @@ final class LiveSocket {
         onEvent(event)
     }
 
+    func describe() {
+        guard ready, let task = connection else { return }
+        post(LiveProtocol.firstLook, task: task, video: nil)
+    }
+
     func send(_ data: Data, video: Bool) {
         guard ready, let task = connection else { return }
         guard pending < 12 else { onEvent(.error("Upload stalled. Check cellular data and retry.")); return }
-        post(LiveProtocol.media(data, video: video), task: task, video: video)
+        post(LiveProtocol.media(data, video: video), task: task, video: video, size: data.count)
     }
 
-    private func post(_ packet: [String: Any], task: URLSessionWebSocketTask, video: Bool?) {
+    private func post(_ packet: [String: Any], task: URLSessionWebSocketTask, video: Bool?, size: Int = 0) {
         guard let json = try? JSONSerialization.data(withJSONObject: packet, options: .withoutEscapingSlashes) else {
             onEvent(.error("Could not encode Live request.")); return
         }
@@ -82,7 +87,7 @@ final class LiveSocket {
                 guard let self, self.connection === task else { return }
                 self.pending -= 1
                 if error != nil { self.failed(task) }
-                else if let video { self.onSent(video) }
+                else if let video { self.onSent(video, size) }
             }
         }
     }

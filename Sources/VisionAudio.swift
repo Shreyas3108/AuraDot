@@ -48,7 +48,7 @@ final class VisionAudio {
     private var interruption: NSObjectProtocol?
 
     func prepare() throws {
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
         try session.setActive(true)
         ownsAudio = true
         let headsets = (session.availableInputs ?? []).filter { $0.portType == .bluetoothHFP }
@@ -84,7 +84,21 @@ final class VisionAudio {
         try engine.start()
     }
 
-    func play(_ pcm: Data) {
+    var volume: Int { Int((session.outputVolume * 100).rounded()) }
+    private(set) var pending = 0
+    private var generation = UUID()
+
+    // A short local sound uses the same 24 kHz PCM path as a Gemini reply.
+    func chime() {
+        let samples: [Int16] = (0..<9600).map { index in
+            let envelope = min(1, Double(min(index, 9599 - index)) / 240)
+            let phase = Double(index) * 2 * Double.pi * 660 / 24000
+            return Int16(6000 * envelope * sin(phase))
+        }
+        play(samples.withUnsafeBytes { Data($0) }) { Trace.event("Vision test tone played") }
+    }
+
+    func play(_ pcm: Data, completed: @escaping @MainActor @Sendable () -> Void) {
         let count = pcm.count / 2
         guard running, count > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)),
               let output = buffer.floatChannelData?[0] else { return }
@@ -94,11 +108,23 @@ final class VisionAudio {
                 output[i] = Float(bytes.loadUnaligned(fromByteOffset: 2 * i, as: Int16.self)) / 32768
             }
         }
-        player.scheduleBuffer(buffer)
+        pending += 1
+        let group = generation
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.generation == group else { return }
+                self.pending -= 1
+                completed()
+            }
+        }
         if !player.isPlaying { player.play() }
     }
 
-    func flush() { if player.isPlaying { player.stop() } }
+    func flush() {
+        generation = UUID()
+        pending = 0
+        if player.isPlaying { player.stop() }
+    }
     func stop() {
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
         interruption = nil

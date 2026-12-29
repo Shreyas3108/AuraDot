@@ -101,3 +101,10 @@ precondition(event(#"{"event_type":"step.start","text":"sensitive"}"#) == .ignor
 precondition(event(#"{"event_type":"error","error":{"code":429,"message":"secret"}} "#) == .error(LiveProtocol.failure("429")))
 if case .error = event(#"{"event_type":"output.audio.append","data":"AA=="}"#) {} else { fatalError() }
 print("Gemini Live protocol checks passed")
+precondition(LiveProtocol.peak(Data([0, 128, 1, 2])) == 32768)
+precondition(LiveProtocol.peak(Data()) == 0)
+precondition(LiveProtocol.firstLook["event_type"] as? String == "input")
+precondition(JSONSerialization.isValidJSONObject(LiveProtocol.firstLook))
+precondition(event(#"{"event_type":"output.transcript.delta","source":"model","text":"a cup"}"#) == .caption("a cup"))
+precondition(event(#"{"event_type":"output.transcript.delta","source":"user","text":"my question"}"#) == .ignore)
+print("Audio levels and first description checks passed")

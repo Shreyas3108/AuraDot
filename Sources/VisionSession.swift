@@ -15,6 +15,14 @@ final class VisionSession {
     private(set) var backgroundReplies = 0
     private(set) var microphone = false
     private(set) var seconds = 0
+    private(set) var caption = ""
+    private(set) var volume = 0
+    private(set) var micPeak = 0
+    private(set) var replyPeak = 0
+    private(set) var receivedBytes = 0
+    private(set) var playedBytes = 0
+    private(set) var micBytes = 0
+    private var ignoreMicUntil = ContinuousClock.now
     private var run = UUID()
     private weak var glasses: Glasses?
     private var audio: VisionAudio?
@@ -49,6 +57,13 @@ final class VisionSession {
         backgroundSent = 0
         backgroundReplies = 0
         microphone = false
+        micBytes = 0
+        replyPeak = 0
+        receivedBytes = 0
+        playedBytes = 0
+        micPeak = 0
+        caption = ""
+        ignoreMicUntil = .now
         route = ""
         status = "Checking Bluetooth audio…"
         let allowed = await AVAudioApplication.requestRecordPermission()
@@ -70,8 +85,11 @@ final class VisionSession {
                           captured.duration(to: .now) < .seconds(1) else { return }
                     self.lastMic = .now
                     if !self.microphone { self.microphone = true }
+                    self.micPeak = max(self.micPeak, LiveProtocol.peak(pcm))
                     if self.lastSent != nil && self.lastPicture.duration(to: .now) < .seconds(3) {
-                        self.socket?.send(pcm, video: false)
+                        // Suppress echo during playback. Silence keeps automatic voice detection timed.
+                        let quiet = self.audio?.pending != 0 || ContinuousClock.now < self.ignoreMicUntil
+                        self.socket?.send(quiet ? Data(count: pcm.count) : pcm, video: false)
                     }
                 }
             } interrupted: { [weak self] in
@@ -83,6 +101,8 @@ final class VisionSession {
             stop("Could not start audio. End other calls and retry."); return
         }
         route = audio.name
+        volume = audio.volume
+        audio.chime()
         status = "Waiting for the glasses camera…"
         let decoder = VisionFrames { [weak self] result in
             let captured = ContinuousClock.now
@@ -124,8 +144,20 @@ final class VisionSession {
                         Trace.event(self.background ? "Vision reply background" : "Vision reply foreground")
                     }
                     self.lastReply = .now
-                    self.audio?.play(pcm)
-                case .interrupt: self.audio?.flush()
+                    self.receivedBytes += pcm.count
+                    self.replyPeak = max(self.replyPeak, LiveProtocol.peak(pcm))
+                    let size = pcm.count
+                    self.audio?.play(pcm) { [weak self] in
+                        guard let self, self.run == token else { return }
+                        self.playedBytes += size
+                        self.ignoreMicUntil = .now.advanced(by: .milliseconds(220))
+                    }
+                case .caption(let text):
+                    self.caption = String((self.caption + text).suffix(450))
+                case .interrupt:
+                    Trace.event("Vision interrupted by voice")
+                    self.audio?.flush()
+                    self.ignoreMicUntil = .now
                 case .drain:
                     self.connecting = .now
                     self.lastSent = nil
@@ -135,12 +167,14 @@ final class VisionSession {
                 case .ignore: break
                 }
             }
-            socket.onSent = { [weak self] video in
-                guard let self, self.run == token, video else { return }
+            socket.onSent = { [weak self] video, bytes in
+                guard let self, self.run == token else { return }
+                if !video { self.micBytes += bytes; return }
                 self.sent += 1
                 if self.background { self.backgroundSent += 1 }
                 if self.lastSent == nil {
-                    self.status = "Live with Gemini. Ask a question, then try locking your phone."
+                    self.status = "Live. Wait for the first description, then ask your question."
+                    if self.sent == 1 { self.describe() }
                     Trace.event("Vision first frame sent")
                     UIAccessibility.post(notification: .announcement, argument: self.status)
                 }
@@ -150,6 +184,19 @@ final class VisionSession {
             status = "Connecting to Gemini Live…"
             socket.connect()
         }
+    }
+
+    func describe() {
+        guard active, socket?.ready == true, lastPicture.duration(to: .now) < .seconds(3) else { return }
+        caption = ""
+        ignoreMicUntil = .now.advanced(by: .seconds(4))
+        socket?.describe()
+        Trace.event("Vision requested description")
+    }
+
+    func testAudio() {
+        guard active else { return }
+        audio?.chime()
     }
 
     private func picture(_ jpeg: Data) {
@@ -177,6 +224,7 @@ final class VisionSession {
         if let lastSent, lastSent.duration(to: .now) > .seconds(6) {
             stop("Frame uploads stalled. Check mobile data."); return
         }
+        volume = audio?.volume ?? 0
         let elapsed = Int(started.duration(to: .now).components.seconds)
         guard elapsed < (local ? 90 : 1800) else { stop("Test complete. Vision stopped."); return }
         if seconds != elapsed, elapsed.isMultiple(of: 10) { report() }
@@ -184,6 +232,7 @@ final class VisionSession {
     }
 
     private func report() {
+        Trace.event("Vision audio volume \(volume) mic peak \(micPeak) sent ms \(micBytes / 32) reply peak \(replyPeak) received ms \(receivedBytes / 48) played ms \(playedBytes / 48)")
         Trace.event("Vision \(frames) decoded \(sent) sent \(replies) audio bursts, background \(backgroundFrames)/\(backgroundSent)/\(backgroundReplies)")
     }
 
@@ -199,6 +248,7 @@ final class VisionSession {
         audio = nil
         if glasses?.active == true { glasses?.stop() }
         active = false
+        caption = ""
         status = message
         report()
         Trace.event("Vision stopped")
