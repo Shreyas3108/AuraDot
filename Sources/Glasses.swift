@@ -21,7 +21,7 @@ final class Glasses: ObservableObject {
     #endif
     private var session: DeviceSession?
     private var camera: MWDATCamera.Camera?
-    private var selector: AutoDeviceSelector?
+    private var selector: (any DeviceSelector)?
     private let listeners = ListenerTokenBag()
     private var epoch = UUID()
     private var lastFrame = Date.distantPast
@@ -195,9 +195,12 @@ final class Glasses: ObservableObject {
             guard UIApplication.shared.applicationState == .active else {
                 stop("Return to Aura and start the preview again."); return
             }
-            let device = AutoDeviceSelector(wearables: sdk)
-            selector = device
-            let link = try sdk.createSession(deviceSelector: device)
+            guard let link = try await makeCameraSession(sdk, run: run) else { return }
+            guard run == epoch, UIApplication.shared.applicationState == .active else {
+                link.stop()
+                if run == epoch { stop("Preview ended in background.") }
+                return
+            }
             session = link
             link.statePublisher.listen { [weak self] state in
                 Task { @MainActor in
@@ -216,9 +219,81 @@ final class Glasses: ObservableObject {
             }.store(in: listeners)
             status = "Waiting for glasses…"
             lastFrame = Date()
+            Trace.event("Starting camera session")
             try link.start()
             if link.state == .started { attach(run) }
+        } catch let error as DeviceSessionError {
+            guard run == epoch else { return }
+            Trace.event("Session setup failed")
+            switch error {
+            case .deviceNotWorn: stop("Put on the glasses, then try again.")
+            case .sessionAlreadyExists, .capabilityAlreadyActive: stop("End any other glasses camera session and retry.")
+            case .noEligibleDevice: stop("No camera available. Check that your glasses are awake, connected and worn.")
+            default: stop("Could not start. \(error)")
+            }
         } catch { if epoch == run { stop("Could not start. \(error)") } }
+    }
+
+    // Device selection can finish after permission returns. Keep the selector alive
+    // and recheck the request and foreground state after each suspension.
+    private func makeCameraSession(_ sdk: any WearablesInterface, run: UUID) async throws -> DeviceSession? {
+        let automatic = AutoDeviceSelector(wearables: sdk)
+        selector = automatic
+        lastFrame = Date()
+        var lastReason = ""
+        var specific: SpecificDeviceSelector?
+        var bound: DeviceIdentifier?
+        for attempt in 0..<40 {
+            guard epoch == run else { return nil }
+            guard UIApplication.shared.applicationState == .active else {
+                stop("Preview ended in background.")
+                return nil
+            }
+            let connected = sdk.devices.filter { sdk.deviceForIdentifier($0)?.linkState == .connected }
+            let selected = automatic.activeDevice
+            let choice = CameraChoice.pick(connected: connected, automatic: selected, attempt: attempt)
+            var reason = connected.isEmpty ? "Waiting for a glasses connection" : "Waiting for camera selection"
+            if let id = choice, let device = sdk.deviceForIdentifier(id) {
+                if device.hingeState == .closed { reason = "Unfold the glasses" }
+                else if device.donState == .doffed { reason = "Put on the glasses" }
+                else if device.compatibility() == .deviceUpdateRequired {
+                    stop("Update the glasses in Meta AI before starting the camera.")
+                    return nil
+                } else if device.compatibility() == .sdkUpdateRequired {
+                    stop("The camera requires a newer device access SDK.")
+                    return nil
+                } else {
+                    let candidate: any DeviceSelector
+                    if id == selected && (attempt < 4 || connected.count > 1) {
+                        candidate = automatic
+                    } else {
+                        if bound != id {
+                            specific = SpecificDeviceSelector(device: id)
+                            bound = id
+                            Trace.event("Using single connected camera selector")
+                        }
+                        guard let specific else { return nil }
+                        candidate = specific
+                    }
+                    selector = candidate
+                    do {
+                        let session = try sdk.createSession(deviceSelector: candidate)
+                        Trace.event("Camera session created")
+                        return session
+                    } catch DeviceSessionError.noEligibleDevice {
+                        reason = "Glasses connected. Waiting for camera eligibility"
+                    }
+                }
+            }
+            if reason != lastReason {
+                Trace.event(reason)
+                lastReason = reason
+                status = reason + "…"
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        if run == epoch { stop(lastReason + ". End other camera sessions, then retry.") }
+        return nil
     }
     private func attach(_ run: UUID) {
         guard let session, camera == nil else { return }

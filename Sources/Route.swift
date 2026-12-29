@@ -81,3 +81,13 @@ struct LaunchGate {
         return .launch
     }
 }
+
+// Prefer Meta's choice. If it has not settled after a second, explicitly
+// select only a single connected pair. DAT still validates eligibility.
+enum CameraChoice {
+    static func pick<ID: Equatable>(connected: [ID], automatic: ID?, attempt: Int) -> ID? {
+        if let automatic, connected.contains(automatic) { return automatic }
+        guard attempt >= 4, connected.count == 1 else { return nil }
+        return connected.first
+    }
+}
