@@ -166,8 +166,10 @@ final class Glasses: ObservableObject {
             }
         }
     }
-    func start() async {
+    private var visionFrames: VisionFrames?
+    func start(vision: VisionFrames? = nil) async {
         guard ready, !active else { return }
+        visionFrames = vision
         active = true
         let run = UUID()
         epoch = run
@@ -299,7 +301,9 @@ final class Glasses: ObservableObject {
         guard let session, camera == nil else { return }
         do {
             Trace.event("Attaching camera")
-            let config = StreamConfiguration()
+            let frames = visionFrames
+            let config = frames == nil ? StreamConfiguration() :
+                StreamConfiguration(videoCodec: .hvc1, resolution: .medium, frameRate: 15)
             guard let lens = try session.addCamera(config: config) else {
                 stop("Camera unavailable. End other camera sessions and retry."); return
             }
@@ -317,6 +321,10 @@ final class Glasses: ObservableObject {
                 }
             }.store(in: listeners)
             lens.stream.videoFramePublisher.listen { [weak self] video in
+                if let frames {
+                    frames.accept(video.sampleBuffer)
+                    return
+                }
                 guard let image = video.makeUIImage() else { return }
                 Task { @MainActor in
                     guard self?.epoch == run else { return }
@@ -361,6 +369,7 @@ final class Glasses: ObservableObject {
         listeners.clear()
         camera?.stream.stop()
         session?.stop()
+        visionFrames = nil
         camera = nil
         session = nil
         selector = nil

@@ -29,6 +29,7 @@ struct Home: View {
     @State private var awaitingReturn = false
     @State private var editor = false
     @State private var preview = false
+    @State private var vision = false
     @State private var routes = ShortcutRoute.load()
     @AppStorage("askAuraAt") private var askAt: Double = 0
     @AppStorage("directRoute") private var directID = Route.dot.id
@@ -74,6 +75,13 @@ struct Home: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                         .background(.mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
+                    Button { voice.cancel(); vision = true } label: {
+                        HStack {
+                            Label("Aura Vision", systemImage: "eye").font(.headline)
+                            Spacer()
+                            Image(systemName: "chevron.right").accessibilityHidden(true)
+                        }.padding().background(.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
+                    }
                     Toggle("Ask for a destination", isOn: $router)
                         .font(.headline)
                     if router {
@@ -139,6 +147,7 @@ struct Home: View {
             }
             .onAppear { importSyncedNames(); consumeAsk() }
             .onChange(of: askAt) { _, _ in consumeAsk() }
+            .fullScreenCover(isPresented: $vision) { VisionScreen() }
             .fullScreenCover(isPresented: $preview) { PreviewScreen() }
             .task(id: glasses.ready) { if glasses.ready { await meta.watch() } }
             .onChange(of: meta.update) { _, _ in consumeIntent() }
@@ -155,7 +164,7 @@ struct Home: View {
         }
     }
     func consumeIntent() {
-        guard glasses.ready, meta.shouldLaunch(active: phase == .active) else { return }
+        guard !vision, glasses.ready, meta.shouldLaunch(active: phase == .active) else { return }
         if preview {
             glasses.stop()
             preview = false
@@ -184,7 +193,7 @@ struct Home: View {
         try? FileManager.default.removeItem(at: path)
     }
     private func consumeAsk() {
-        guard askAt > 0, phase == .active else { return }
+        guard !vision, askAt > 0, phase == .active else { return }
         let age = Date.now.timeIntervalSince1970 - askAt
         askAt = 0
         guard (0..<12).contains(age), !voice.listening else { return }

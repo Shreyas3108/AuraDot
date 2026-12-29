@@ -1,6 +1,6 @@
 # Aura Router · Aura Dot for iPhone
 
-Route a spoken choice from Meta glasses to an Apple shortcut. Aura is open source and runs without an Aura server, subscription or model API key. You provide the glasses, iPhone, signing credentials and any services your shortcuts use.
+Route a spoken choice from Meta glasses to an Apple shortcut. The open-source shortcut router needs no Aura server, subscription or model API key. The optional Aura Vision experiment uses your own Google project. You provide the glasses, iPhone, signing credentials and any services your shortcuts use.
 
 ## How it works
 
@@ -10,6 +10,18 @@ Route a spoken choice from Meta glasses to an Apple shortcut. Aura is open sourc
 4. Test without Meta by tapping the microphone or using **Ask for a shortcut** in Apple Shortcuts. You can assign that action to the Action Button or try **“Siri, ask Aura Dot for a shortcut.”** First allow speech recognition and microphone access on your iPhone.
 
 Start with an unlocked iPhone. The glasses must deliver a launch event and Aura must become active before it can listen or hand off. A visible listener does not guarantee that Meta can foreground the app. Locked and background launches need device testing. Launch history reports whether iOS accepted a URL. Check the destination itself to verify a call.
+
+## Aura Vision · experimental locked-phone test
+
+**Start unlocked.** Enable camera streaming on the Meta integration and confirm the local preview first. End screen sharing and stop preview. Wear the glasses, select them for Bluetooth calls and leave cellular data available for Google while the iPhone uses glasses Wi-Fi.
+
+1. In **Aura Vision**, tap **Test glasses locally**. Verify the headset name and wait for fresh pictures. Lock the phone for 20 seconds while seated. Unlock, stop, and check that the background decoded count increased. This local check exercises the microphone and camera for up to 90 seconds without connecting to Google.
+2. Use a dedicated [AI Studio](https://aistudio.google.com/api-keys) project with Gemini Live 1 access and billing **off**. Save your own key in Aura Vision. Aura stores it in the unlocked-only, device-local iOS Keychain. Tap **Forget key** to delete it. Revoke it in AI Studio if compromised. Never ship a shared key in an app. Free eligibility and [quota](https://aistudio.google.com/rate-limit) depend on the project. Aura cannot enforce billing settings.
+3. Get consent first. Avoid private scenes, personal information, bystanders and sensitive conversations. [Google’s free service terms](https://ai.google.dev/gemini-api/terms) allow human review and product improvement. Only use this developer prototype where eligible. Vision can miss things or make mistakes. Keep your usual mobility aids. Never rely on it for safe movement, crossing roads or medical decisions.
+4. Tap **Start Gemini Live**. Ask about an ordinary object. After hearing an answer, lock the phone, change the object, wait a few seconds and ask what changed without naming the object. Confirm the new answer in the glasses. Unlock and tap **Stop Vision**. Calls are capped at 30 minutes for testing and can end sooner. If disconnected, return to Aura and start again.
+5. Check background counts. Decoded counts sampled JPEGs. Sent counts completed WebSocket writes, which cannot establish what the model saw. Reply audio bursts count groups of returned PCM chunks separated by a second. Background includes app switching. Only a fresh, correct spoken answer after locking tests the whole path.
+
+Vision uses the [Meta SDK’s compressed HEVC stream](https://github.com/meta/meta-wearables-dat-ios/blob/main/CHANGELOG.md), VideoToolbox and CPU rendering. It sends up to one scaled JPEG per second and mono 16 kHz headset audio directly to [Gemini Live Interactions](https://aistudio.google.com/docs/live-api/live-interactions), and plays 24 kHz replies. No screen broadcast, Aura server or local media files. The app requests background audio for this active conversation. It stops on stale video or headset loss. The 30-minute cap is an app limit, not a guarantee about iOS background execution or free API availability.
 
 ## Build your shortcut library
 
@@ -42,7 +54,8 @@ Start with an unlocked iPhone. The glasses must deliver a launch event and Aura 
 ## Local checks
 
 ```sh
-xcrun swiftc Sources/Route.swift Sources/ShortcutRoute.swift Tests/main.swift -o /tmp/aura-tests && /tmp/aura-tests
+xcrun swiftc Sources/Route.swift Sources/ShortcutRoute.swift Sources/LiveProtocol.swift Tests/main.swift -o /tmp/aura-tests && /tmp/aura-tests
+xcrun swiftc Sources/VisionFrames.swift Tests/Media/main.swift -o /tmp/aura-media && /tmp/aura-media
 xcodebuild -project Aura.xcodeproj -scheme Aura -configuration Debug -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
@@ -50,7 +63,7 @@ xcodebuild -project Aura.xcodeproj -scheme Aura -configuration Debug -destinatio
 
 The app keeps shortcut mappings locally and a short in-memory history without device IDs, speech or URLs. An optional developer build flag, `AURA_LAUNCH_TRACE`, writes up to 60 recent status events to the app cache and development console. The cache is replaced at the next traced launch. It contains no shortcut names, URLs, device identifiers, audio, transcripts or camera images. Optional speech recognition can use Apple servers when offline recognition is unavailable. Camera preview does not save frames. Meta SDK analytics opt-out is enabled.
 
-Verify the local camera first in **Ray-Ban preview**. Wear the glasses and keep Aura active. If Meta grants permission before it can select a camera, Aura waits up to ten seconds for a connected device and retries temporary eligibility failures. When there is one connected pair, Aura can select it explicitly. With multiple pairs it waits for Meta to choose. If selection times out, check wear detection, open the arms and end other camera sessions before retrying. Approve access in Meta AI, return to Aura, and allow Local Network if prompted. Stop the preview before switching apps. The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live, return to Aura and show the test card before using the optional preview. The entire screen may be shared, including notifications. Get consent and stop the broadcast separately from the preview. Aura has no direct video connection to Dot or Gemini.
+Verify the local camera first in **Ray-Ban preview**. Wear the glasses and keep Aura active. If Meta grants permission before it can select a camera, Aura waits up to ten seconds for a connected device and retries temporary eligibility failures. When there is one connected pair, Aura can select it explicitly. With multiple pairs it waits for Meta to choose. If selection times out, check wear detection, open the arms and end other camera sessions before retrying. Approve access in Meta AI, return to Aura, and allow Local Network if prompted. Stop the preview before switching apps. The Gemini screen-sharing experiment is manual. Start sharing inside Gemini Live, return to Aura and show the test card before using the optional preview. The entire screen may be shared, including notifications. Get consent and stop the broadcast separately from the preview. The preview and shortcuts are separate from Aura Vision.
 
 [Project and privacy information](https://shreyas3108.github.io/auradot/) · [Voice invocation guide](https://wearables.developer.meta.com/docs/develop/dat/voice-invocations/)
 

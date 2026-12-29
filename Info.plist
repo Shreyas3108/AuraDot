@@ -23,7 +23,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>MWDAT</key>
 	<dict>
 		<key>Analytics</key>
@@ -49,11 +49,11 @@
 		<string>_bonjour._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Show a preview of your glasses camera when requested.</string>
+	<string>Preview the glasses camera locally or send frames to Gemini during a Vision call.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Find your glasses on the local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Listen briefly for your destination in voice router mode or when you tap Say a name.</string>
+	<string>Listen for a shortcut or, during Aura Vision, use your headset microphone for a local test or a live conversation with Google, including while locked.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Recognize your assistant choice. Apple may process speech if offline recognition is unavailable.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -63,6 +63,7 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>bluetooth-central</string>
 		<string>bluetooth-peripheral</string>
 	</array>
