@@ -63,7 +63,7 @@ struct Home: View {
                                 .disabled(!glasses.canRegister)
                             #if !AURA_LINK_TEST
                             if glasses.waitingForMeta {
-                                Text("If Meta AI shows an error, check your glasses settings in Meta AI under Release Channel. Select Aura Dot Beta if it appears. Keep Meta AI Developer Mode off for this Beta.")
+                                Text("Keep Meta AI Developer Mode off for Beta. If Aura Dot appears in Meta AI under Settings → App connections, open it to check Release channel. You can skip this check if the app isn’t listed.")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             #endif

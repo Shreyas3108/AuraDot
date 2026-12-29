@@ -157,7 +157,7 @@ final class Glasses: ObservableObject {
             case .metaAINotInstalled: status = "Install or update Meta AI on this iPhone."
             case .configurationInvalid: status = "Check the registered iOS app and callback settings."
             case .cancellationFailed: status = "Could not decline this request. Check its status in Meta AI."
-            case .registrationFailed: status = "Could not connect. Check the release channel in Meta AI."
+            case .registrationFailed: status = "Could not connect. Check that your Meta AI account accepted the Beta invitation."
             }
         }
     }
