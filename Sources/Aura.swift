@@ -53,6 +53,7 @@ struct Home: View {
                             Button("Reconnect voice") { meta.reconnect() }
                         } else {
                             Button("Connect with Meta AI") { Task { await glasses.register() } }
+                                .disabled(!glasses.canRegister)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                         .background(.mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))

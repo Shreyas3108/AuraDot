@@ -8,7 +8,12 @@ final class Glasses: ObservableObject {
     @Published var status = "Connect your glasses in Meta AI first."
     @Published var ready = false
     @Published var active = false
+    @Published private(set) var canRegister = false
+    private var requesting = false
     private var configured = false
+    #if AURA_REGISTRATION_CHECK
+    private var testOnce = ProcessInfo.processInfo.arguments.contains("-AuraCheckRegistration")
+    #endif
     private var session: DeviceSession?
     private var camera: MWDATCamera.Camera?
     private var selector: AutoDeviceSelector?
@@ -22,7 +27,7 @@ final class Glasses: ObservableObject {
         configured = true
         let sdk = Wearables.shared
         ready = sdk.registrationState == .registered
-        #if AURA_LINK_TEST
+        #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST setup \(sdk.registrationState.rawValue)")
         #endif
     }
@@ -30,22 +35,52 @@ final class Glasses: ObservableObject {
     func monitor() async {
         guard configured else { return }
         for await state in Wearables.shared.registrationStateStream() {
+            let previous = ready
             ready = state == .registered
-            #if AURA_LINK_TEST
+            canRegister = state == .available && !requesting
+            if !ready && active { stop("Registration ended.") }
+            switch state {
+            case .available: status = previous ? "Connection ended." : "Ready to connect to Meta AI."
+            case .registering: status = "Waiting for Meta AI to finish connecting…"
+            case .registered: status = "Registered. Start preview when ready."
+            case .unavailable: status = "Waiting for the Meta SDK…"
+            }
+            #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
             print("AURA_TEST registration \(state.rawValue)")
             #endif
-            if !ready && active { stop("Registration ended.") }
-            status = ready ? "Registered. Start preview when ready." : "Registration: \(state)"
+            #if AURA_REGISTRATION_CHECK
+            if state == .available && testOnce {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let self, self.testOnce, UIApplication.shared.applicationState == .active else { return }
+                    await self.register()
+                }
+            }
+            #endif
         }
     }
     func register() async {
-        guard configured else { return }
-        #if AURA_LINK_TEST
+        guard configured, canRegister, !requesting, Wearables.shared.registrationState == .available else { return }
+        requesting = true
+        canRegister = false
+        #if AURA_REGISTRATION_CHECK
+        testOnce = false
+        #endif
+        defer {
+            requesting = false
+            canRegister = Wearables.shared.registrationState == .available
+        }
+        #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST registration requested")
         #endif
-        do { try await Wearables.shared.startRegistration() }
+        do {
+            try await Wearables.shared.startRegistration()
+            #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
+            print("AURA_TEST startRegistration returned")
+            #endif
+        }
         catch {
-            #if AURA_LINK_TEST
+            #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
             print("AURA_TEST error \(error.rawValue)")
             #endif
             switch error {
@@ -66,6 +101,9 @@ final class Glasses: ObservableObject {
         }
     }
     func callback(_ url: URL) async {
+        #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
+        print("AURA_TEST incoming callback before validation")
+        #endif
         guard configured,
               let config = Bundle.main.infoDictionary?["MWDAT"] as? [String: Any],
               let link = config["AppLinkURLScheme"] as? String, let expected = URL(string: link),
@@ -76,11 +114,20 @@ final class Glasses: ObservableObject {
         } else {
             guard config["MetaAppID"] as? String == "0", expected.scheme == "auraraylocal" else { return }
         }
-        #if AURA_LINK_TEST
+        #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
         print("AURA_TEST callback received")
         #endif
-        do { _ = try await Wearables.shared.handleUrl(url) }
-        catch { status = "Meta AI could not complete the connection (\(error.rawValue)). Check the Beta account in Meta AI." }
+        do {
+            let handled = try await Wearables.shared.handleUrl(url)
+            #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
+            print("AURA_TEST callback handled \(handled)")
+            #endif
+        } catch {
+            #if AURA_LINK_TEST || AURA_REGISTRATION_CHECK
+            print("AURA_TEST callback error \(error.rawValue)")
+            #endif
+            status = "Meta AI could not complete the connection (\(error.rawValue)). Check the account in Meta AI."
+        }
     }
     func start() async {
         guard ready, !active else { return }

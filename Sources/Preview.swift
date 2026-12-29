@@ -33,6 +33,7 @@ struct PreviewScreen: View {
                             Button(glasses.ready ? "Start local preview" : "Connect with Meta AI") {
                                 Task { if glasses.ready { await glasses.start() } else { await glasses.register() } }
                             }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                                .disabled(!glasses.ready && !glasses.canRegister)
                             Button("Show test card") { test = true }
                             Divider()
                             Text("Share with Gemini Live").font(.headline)
